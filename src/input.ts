@@ -42,6 +42,20 @@ export function createInput(
   let attackRequested = false;
   let interactRequested = false;
   let restartRequested = false;
+  let cameraPointer: number | null = null;
+  let cameraPointerType = "";
+  let cameraLastX = 0;
+  let cameraLastY = 0;
+  let cameraDeltaX = 0;
+  let cameraDeltaY = 0;
+  let gamepadLookX = 0;
+  let gamepadLookY = 0;
+
+  function releaseCamera() {
+    const pointer = cameraPointer;
+    cameraPointer = null;
+    if (pointer !== null && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+  }
 
   function releaseStick() {
     const pointer = stickPointer;
@@ -62,6 +76,11 @@ export function createInput(
     attackRequested = false;
     interactRequested = false;
     restartRequested = false;
+    releaseCamera();
+    cameraDeltaX = 0;
+    cameraDeltaY = 0;
+    gamepadLookX = 0;
+    gamepadLookY = 0;
   }
 
   function pollGamepad() {
@@ -86,6 +105,8 @@ export function createInput(
       gamepadX = x / length * strength;
       gamepadZ = z / length * strength;
     }
+    gamepadLookX = Math.abs(gamepad?.axes[2] ?? 0) > gamepadDeadZone ? gamepad!.axes[2] : 0;
+    gamepadLookY = Math.abs(gamepad?.axes[3] ?? 0) > gamepadDeadZone ? gamepad!.axes[3] : 0;
 
     const jumpPressed = gamepad?.buttons[gamepadJumpButton]?.pressed ?? false;
     const attackPressed = gamepad?.buttons[gamepadAttackButton]?.pressed ?? false;
@@ -148,11 +169,35 @@ export function createInput(
   bindTouchButton(jump, () => { jumpRequested = true; });
   bindTouchButton(attack, () => { attackRequested = true; });
   canvas.addEventListener("pointerdown", (event) => {
+    const wantsCamera = event.button === 2 || (event.pointerType === "touch" && event.clientX > window.innerWidth / 2);
+    if (wantsCamera) {
+      event.preventDefault();
+      cameraPointer = event.pointerId;
+      cameraPointerType = event.pointerType;
+      cameraLastX = event.clientX;
+      cameraLastY = event.clientY;
+      canvas.setPointerCapture(event.pointerId);
+      canvas.focus();
+      return;
+    }
     if (event.pointerType !== "mouse" || event.button !== 0) return;
     event.preventDefault();
     canvas.focus();
     attackRequested = true;
   }, { signal });
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== cameraPointer) return;
+    cameraDeltaX += event.clientX - cameraLastX;
+    cameraDeltaY += event.clientY - cameraLastY;
+    cameraLastX = event.clientX;
+    cameraLastY = event.clientY;
+  }, { signal });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+    canvas.addEventListener(type, (event) => {
+      if (event.pointerId === cameraPointer) releaseCamera();
+    }, { signal });
+  }
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
   interact.addEventListener("click", () => {
     interactRequested = true;
     interact.blur();
@@ -214,6 +259,12 @@ export function createInput(
       const requested = restartRequested;
       restartRequested = false;
       return requested;
+    },
+    cameraOrbit() {
+      const orbit = { x: cameraDeltaX, y: cameraDeltaY, pointerType: cameraPointerType, gamepadX: gamepadLookX, gamepadY: gamepadLookY };
+      cameraDeltaX = 0;
+      cameraDeltaY = 0;
+      return orbit;
     },
     dispose() {
       reset();

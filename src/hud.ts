@@ -1,4 +1,5 @@
 import { createCatPuzzle } from "./cat-puzzle";
+import { type CameraMode } from "./camera-settings";
 import { createTravelJournal } from "./travel-journal";
 
 type View = {
@@ -19,6 +20,8 @@ export function createHud(actions: {
   restart: () => void;
   selectCheckpoint: (index: number) => void;
   clearInput: () => void;
+  setCameraMode: (mode: CameraMode) => void;
+  getCameraMode: () => CameraMode;
 }, checkpoints: readonly { label: string }[]) {
   const events = new AbortController();
   const options = { signal: events.signal };
@@ -39,6 +42,9 @@ export function createHud(actions: {
   const checkpointDialog = document.querySelector<HTMLDialogElement>("#checkpoint-menu")!;
   const checkpointList = document.querySelector<HTMLElement>("#checkpoint-list")!;
   const closeCheckpoints = document.querySelector<HTMLButtonElement>("#close-checkpoints")!;
+  const settingsDialog = document.querySelector<HTMLDialogElement>("#settings-menu")!;
+  const closeSettings = document.querySelector<HTMLButtonElement>("#close-settings")!;
+  const cameraModes = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="camera-mode"]'));
   const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 
   function resumeGame() {
@@ -55,7 +61,7 @@ export function createHud(actions: {
   let checkpointIndex = 0;
 
   function modalOpen() {
-    return dialog.open || puzzle.open || checkpointDialog.open || travel.open;
+    return dialog.open || puzzle.open || checkpointDialog.open || settingsDialog.open || travel.open;
   }
 
   function countStars() {
@@ -122,6 +128,22 @@ export function createHud(actions: {
   closeCheckpoints.addEventListener("click", () => checkpointDialog.close(), options);
   checkpointDialog.addEventListener("close", resumeGame, options);
 
+  document.querySelector("#settings")!.addEventListener("click", () => {
+    if (modalOpen()) return;
+    const mode = actions.getCameraMode();
+    for (const radio of cameraModes) radio.checked = radio.value === mode;
+    actions.clearInput();
+    settingsDialog.showModal();
+    (cameraModes.find((radio) => radio.checked) ?? closeSettings).focus();
+  }, options);
+  for (const radio of cameraModes) {
+    radio.addEventListener("change", () => {
+      if (radio.checked) actions.setCameraMode(radio.value as CameraMode);
+    }, options);
+  }
+  closeSettings.addEventListener("click", () => settingsDialog.close(), options);
+  settingsDialog.addEventListener("close", resumeGame, options);
+
   document.querySelector("#lessons")!.addEventListener("click", showLessons, options);
   document.querySelector("#travel-journal-button")!.addEventListener("click", () => {
     if (!modalOpen()) travel.showJournal();
@@ -186,6 +208,7 @@ export function createHud(actions: {
     dispose() {
       if (dialog.open) dialog.close();
       if (checkpointDialog.open) checkpointDialog.close();
+      if (settingsDialog.open) settingsDialog.close();
       lessonList.replaceChildren();
       checkpointList.replaceChildren();
       puzzle.dispose();

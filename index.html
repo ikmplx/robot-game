@@ -30,6 +30,7 @@
             <button id="lessons" class="primary" type="button">Уроки</button>
             <button id="checkpoints" type="button" aria-haspopup="dialog" aria-controls="checkpoint-menu">Чекпоинты</button>
             <button id="travel-journal-button" type="button" aria-label="Дневник путешествий" aria-haspopup="dialog" aria-controls="travel-journal">Дневник</button>
+            <button id="settings" class="icon-button" type="button" aria-label="Настройки" aria-haspopup="dialog" aria-controls="settings-menu" title="Настройки">⚙</button>
             <button id="restart" class="icon-button" type="button" aria-label="Заново" title="Заново (R)">↻</button>
             <button id="fullscreen" class="icon-button" type="button" aria-label="На весь экран" hidden>⛶</button>
             <p id="fullscreen-status" role="status"></p>
@@ -78,6 +79,20 @@
         </div>
         <p id="checkpoint-copy">Выбранный участок начнётся заново. Монеты и звёзды сохранятся.</p>
         <div id="checkpoint-list"></div>
+      </dialog>
+
+      <dialog id="settings-menu" aria-labelledby="settings-title" aria-describedby="settings-copy">
+        <div class="activity-heading">
+          <h2 id="settings-title">Настройки</h2>
+          <button id="close-settings" class="icon-button" type="button" aria-label="Закрыть настройки">×</button>
+        </div>
+        <p id="settings-copy">Выберите способ управления камерой. Выбор сохраняется в этом браузере.</p>
+        <fieldset id="camera-modes" class="camera-modes">
+          <legend>Камера</legend>
+          <label><input type="radio" name="camera-mode" value="stage"> Режиссёрская — автоматические ракурсы уровня</label>
+          <label><input type="radio" name="camera-mode" value="follow"> Свободная — обзор как в Dark Souls</label>
+        </fieldset>
+        <p class="camera-help">Свободная камера: удерживайте правую кнопку мыши, используйте правый стик или проведите пальцем по правой половине экрана.</p>
       </dialog>
 
       <dialog id="librarian-dialog" class="travel-dialog" aria-labelledby="librarian-title" aria-describedby="librarian-fact librarian-reward">

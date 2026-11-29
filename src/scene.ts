@@ -10,6 +10,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { createCranes } from "./actors";
 import { createAnnex } from "./annex";
 import { createGuardian } from "./boss";
+import { cameraSettings, loadCameraMode, saveCameraMode, type CameraMode } from "./camera-settings";
 import { createHero } from "./hero";
 import { createHud } from "./hud";
 import type { GameInput } from "./input";
@@ -103,9 +104,14 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
   const position = player.position;
   const cameraFocus = spawn.clone();
   const cameraTarget = Vector3.Zero();
-  let cameraHeight = 5.55;
-  let cameraBack = 8.4;
+  const stageCamera = cameraSettings.stage;
+  const followCamera = cameraSettings.follow;
+  let cameraMode = loadCameraMode();
+  let cameraHeight = stageCamera.baseHeight;
+  let cameraBack = stageCamera.baseDistance;
   let cameraSide = 0;
+  let cameraYaw = 0;
+  let cameraPitch: number = followCamera.pitch;
 
   let accumulator = 0;
   let clock = 0;
@@ -133,6 +139,12 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
     restart: reset,
     selectCheckpoint,
     clearInput: input.reset,
+    setCameraMode(mode) {
+      cameraMode = mode;
+      saveCameraMode(mode);
+      input.reset();
+    },
+    getCameraMode: () => cameraMode,
   }, checkpointChoices);
   scene.onDisposeObservable.add(hud.dispose);
 
@@ -144,8 +156,8 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
   function respawn() {
     player.reset(checkpoint);
     cameraFocus.copyFrom(checkpoint);
-    cameraHeight = 5.55;
-    cameraBack = 8.4;
+    cameraHeight = stageCamera.baseHeight;
+    cameraBack = stageCamera.baseDistance;
     cameraSide = 0;
     mazeView = 0;
     mazeDarkness = 0;
@@ -563,8 +575,8 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
     }
     level.setDoor(doorProgress * doorProgress * (3 - 2 * doorProgress), doorUnlocked ? 3 : hud.countStars());
 
-    const follow = 1 - Math.exp(-dt * 8);
-    mazeView += ((inMaze ? 1 : 0) - mazeView) * follow;
+    const stageFollow = 1 - Math.exp(-dt * stageCamera.followSpeed);
+    mazeView += ((inMaze ? 1 : 0) - mazeView) * stageFollow;
     camera.layerMask = fullyDark ? mazeMask : roomMask;
     Color4.LerpToRef(roomBackground, darkBackground, darkness, scene.clearColor);
     scene.fogMode = fullyDark ? Scene.FOGMODE_NONE : Scene.FOGMODE_LINEAR;
@@ -572,7 +584,8 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
     scene.fogEnd = 80 + 90 * darkness;
     ambientLight.intensity = 0.84 * (1 - darkness);
     sun.intensity = 0.95 * (1 - darkness);
-    Vector3.LerpToRef(cameraFocus, position, follow, cameraFocus);
+    const cameraFollow = 1 - Math.exp(-dt * (cameraMode === "follow" ? followCamera.followSpeed : stageCamera.followSpeed));
+    Vector3.LerpToRef(cameraFocus, position, cameraFollow, cameraFocus);
     const narrow = engine.getRenderWidth() / engine.getRenderHeight() < 0.95;
     camera.fovMode = narrow ? FreeCamera.FOVMODE_HORIZONTAL_FIXED : FreeCamera.FOVMODE_VERTICAL_FIXED;
     const viewingCargo = crateCourses.some(({ x, top, front, back, halfWidth }) => Math.abs(position.y - top) < 2.3
@@ -581,14 +594,31 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
       && Math.abs(position.x - gate.x) < 3.3 && Math.abs(position.y - gate.y) < 2.3;
     const atArena = position.z >= bossArena.checkpoint.z && position.z < bossArena.back
       && Math.abs(position.x - bossArena.x) < bossArena.halfWidth && Math.abs(position.y - bossArena.top) < 2.3;
-    const height = inMaze ? 15.75 : viewingCargo ? 11.25 : atArena ? 9.8 : atMazeEntrance ? 9 : 5.55;
-    const back = atMazeEntrance ? 5.7 : atArena ? 8.75 : 8.4;
-    cameraHeight += (height - cameraHeight) * follow;
-    cameraBack += (back - cameraBack) * follow;
-    cameraSide += ((atArena ? 2.5 : 0) - cameraSide) * follow;
-    const direction = ride?.kind === "zipline" ? Math.sin(facing) : 0;
-    camera.position.set(cameraFocus.x - direction * 2.5 + cameraSide, cameraFocus.y + cameraHeight, cameraFocus.z - cameraBack + 5.4 * mazeView);
-    cameraTarget.set(cameraFocus.x + direction * 2.4, cameraFocus.y + 0.42, cameraFocus.z + 4.1 - 2.6 * mazeView);
+    if (cameraMode === "stage") {
+      const height = inMaze ? stageCamera.mazeHeight : viewingCargo ? stageCamera.cargoHeight : atArena ? stageCamera.arenaHeight : atMazeEntrance ? stageCamera.entranceHeight : stageCamera.baseHeight;
+      const back = atMazeEntrance ? stageCamera.entranceDistance : atArena ? stageCamera.arenaDistance : stageCamera.baseDistance;
+      cameraHeight += (height - cameraHeight) * stageFollow;
+      cameraBack += (back - cameraBack) * stageFollow;
+      cameraSide += ((atArena ? stageCamera.arenaSide : 0) - cameraSide) * stageFollow;
+      const direction = ride?.kind === "zipline" ? Math.sin(facing) : 0;
+      camera.position.set(cameraFocus.x - direction * 2.5 + cameraSide, cameraFocus.y + cameraHeight, cameraFocus.z - cameraBack + 5.4 * mazeView);
+      cameraTarget.set(cameraFocus.x + direction * 2.4, cameraFocus.y + stageCamera.focusHeight, cameraFocus.z + stageCamera.focusAhead - 2.6 * mazeView);
+    } else {
+      const orbit = input.cameraOrbit();
+      const sensitivity = orbit.pointerType === "touch" ? followCamera.touchSensitivity : followCamera.mouseSensitivity;
+      cameraYaw += orbit.x * sensitivity + orbit.gamepadX * followCamera.gamepadSpeed * dt;
+      cameraPitch = Math.max(followCamera.minPitch, Math.min(followCamera.maxPitch,
+        cameraPitch + orbit.y * sensitivity + orbit.gamepadY * followCamera.gamepadSpeed * dt));
+      const forwardX = Math.sin(cameraYaw);
+      const forwardZ = Math.cos(cameraYaw);
+      const horizontalDistance = Math.cos(cameraPitch) * followCamera.distance;
+      cameraTarget.set(cameraFocus.x, cameraFocus.y + followCamera.targetHeight, cameraFocus.z);
+      camera.position.set(
+        cameraTarget.x - forwardX * horizontalDistance,
+        cameraTarget.y + Math.sin(cameraPitch) * followCamera.distance,
+        cameraTarget.z - forwardZ * horizontalDistance,
+      );
+    }
     camera.setTarget(cameraTarget);
 
     const available = interaction();
@@ -609,7 +639,13 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
       if (!finished) {
         if (input.takeInteract()) interact();
         if (!hud.paused) {
-          const { x, z } = input.movement();
+          const movement = input.movement();
+          const x = cameraMode === "follow"
+            ? movement.x * Math.cos(cameraYaw) + movement.z * Math.sin(cameraYaw)
+            : movement.x;
+          const z = cameraMode === "follow"
+            ? -movement.x * Math.sin(cameraYaw) + movement.z * Math.cos(cameraYaw)
+            : movement.z;
           if (!ride && !openingChest) {
             if (x || z) facing = Math.atan2(x, z);
             if (input.takeJump()) player.queueJump();
