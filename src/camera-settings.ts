@@ -31,12 +31,24 @@ export const cameraSettings = {
     mouseSensitivity: 0.006,
     touchSensitivity: 0.008,
     gamepadSpeed: 2.5,
-    // While the hero moves, gently place the camera behind them again.
-    // Manual look pauses this behavior for a moment, so it never fights input.
-    autoAlignSpeed: 2.35,
+    // Angular speed in rad/s: peak at a 90° difference and slow at 180°.
+    autoAlignPeakSpeed: 2.35,
+    autoAlignOppositeSpeed: 0.35,
     autoAlignInputDelay: 0.55,
   },
 } as const;
+
+/**
+ * Camera auto-align easing. `t` is the normalized angular difference [0, 1].
+ * speed(t) = oppositeSpeed * t + (peakSpeed - oppositeSpeed / 2) * sin(πt)
+ * Consequently: speed(0°) = 0, speed(90°) = peakSpeed, speed(180°) = oppositeSpeed.
+ */
+export function cameraAutoAlignSpeed(angle: number) {
+  const t = Math.min(1, Math.abs(angle) / Math.PI);
+  const { autoAlignPeakSpeed, autoAlignOppositeSpeed } = cameraSettings.follow;
+  return autoAlignOppositeSpeed * t
+    + (autoAlignPeakSpeed - autoAlignOppositeSpeed / 2) * Math.sin(Math.PI * t);
+}
 
 const storageKey = "rubezh-camera-mode";
 

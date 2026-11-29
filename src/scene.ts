@@ -10,7 +10,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { createCranes } from "./actors";
 import { createAnnex } from "./annex";
 import { createGuardian } from "./boss";
-import { cameraSettings, loadCameraMode, saveCameraMode, type CameraMode } from "./camera-settings";
+import { cameraAutoAlignSpeed, cameraSettings, loadCameraMode, saveCameraMode, type CameraMode } from "./camera-settings";
 import { createHero } from "./hero";
 import { createHud } from "./hud";
 import type { GameInput } from "./input";
@@ -614,7 +614,8 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
       cameraAutoAlignDelay = manualLook ? followCamera.autoAlignInputDelay : Math.max(0, cameraAutoAlignDelay - dt);
       if (moving && cameraAutoAlignDelay === 0) {
         const difference = Math.atan2(Math.sin(facing - cameraYaw), Math.cos(facing - cameraYaw));
-        cameraYaw += difference * (1 - Math.exp(-followCamera.autoAlignSpeed * dt));
+        const angleStep = Math.min(Math.abs(difference), cameraAutoAlignSpeed(difference) * dt);
+        cameraYaw += Math.sign(difference) * angleStep;
       }
       const forwardX = Math.sin(cameraYaw);
       const forwardZ = Math.cos(cameraYaw);
