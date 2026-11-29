@@ -31,6 +31,10 @@ export const cameraSettings = {
     mouseSensitivity: 0.006,
     touchSensitivity: 0.008,
     gamepadSpeed: 2.5,
+    // While the hero moves, gently place the camera behind them again.
+    // Manual look pauses this behavior for a moment, so it never fights input.
+    autoAlignSpeed: 2.35,
+    autoAlignInputDelay: 0.55,
   },
 } as const;
 

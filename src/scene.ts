@@ -112,6 +112,7 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
   let cameraSide = 0;
   let cameraYaw = 0;
   let cameraPitch: number = followCamera.pitch;
+  let cameraAutoAlignDelay = 0;
 
   let accumulator = 0;
   let clock = 0;
@@ -609,6 +610,12 @@ export async function createPlatformerScene(engine: Engine, input: GameInput) {
       cameraYaw += orbit.x * sensitivity + orbit.gamepadX * followCamera.gamepadSpeed * dt;
       cameraPitch = Math.max(followCamera.minPitch, Math.min(followCamera.maxPitch,
         cameraPitch + orbit.y * sensitivity + orbit.gamepadY * followCamera.gamepadSpeed * dt));
+      const manualLook = orbit.x !== 0 || orbit.y !== 0 || orbit.gamepadX !== 0 || orbit.gamepadY !== 0;
+      cameraAutoAlignDelay = manualLook ? followCamera.autoAlignInputDelay : Math.max(0, cameraAutoAlignDelay - dt);
+      if (moving && cameraAutoAlignDelay === 0) {
+        const difference = Math.atan2(Math.sin(facing - cameraYaw), Math.cos(facing - cameraYaw));
+        cameraYaw += difference * (1 - Math.exp(-followCamera.autoAlignSpeed * dt));
+      }
       const forwardX = Math.sin(cameraYaw);
       const forwardZ = Math.cos(cameraYaw);
       const horizontalDistance = Math.cos(cameraPitch) * followCamera.distance;
